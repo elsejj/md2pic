@@ -12,6 +12,17 @@ export interface PaginationResult {
 
 const HEADING_TAGS = new Set(["H1", "H2", "H3", "H4", "H5", "H6"]);
 
+function isHeadingElement(el: Element): boolean {
+  return HEADING_TAGS.has(el.tagName);
+}
+
+function hasNonHeadingChild(container: HTMLElement): boolean {
+  for (const child of Array.from(container.children)) {
+    if (!isHeadingElement(child)) return true;
+  }
+  return false;
+}
+
 function applyStageStyles(
   stage: HTMLElement,
   config: AppConfig,
@@ -307,38 +318,39 @@ export async function paginateDocument(options: {
     const fits = scratch.scrollHeight <= availH + 0.5;
 
     if (fits) {
-      // Orphan heading guard: avoid leaving a heading alone at the bottom of a page
-      const nextNode = queue[0];
-      if (
-        HEADING_TAGS.has(node.tagName) &&
-        scratch.children.length > 1 &&
-        nextNode &&
-        nextNode.dataset.pagebreak !== "true"
-      ) {
-        const heightWithHeading = scratch.scrollHeight;
-        let shouldMoveHeadingToNextPage = false;
+      // Orphan heading guard: keep a heading attached to its following body block
+      if (isHeadingElement(node) && hasNonHeadingChild(scratch)) {
+        const followingHeadings: HTMLElement[] = [];
+        let firstBody: HTMLElement | null = null;
 
-        if (availH - heightWithHeading < 36) {
-          shouldMoveHeadingToNextPage = true;
-        } else {
-          // Also probe if next small block (or heading + next) clearly overflows right away
-          const nextClone = nextNode.cloneNode(true) as HTMLElement;
-          scratch.appendChild(nextClone);
-          const nextFits = scratch.scrollHeight <= availH + 0.5;
-          scratch.removeChild(nextClone);
-
-          // If the next block is short (like another heading or short paragraph) and doesn't fit,
-          // keep heading paired with it on the next page.
-          if (!nextFits && HEADING_TAGS.has(nextNode.tagName)) {
-            shouldMoveHeadingToNextPage = true;
+        for (const candidate of queue) {
+          if (candidate.dataset.pagebreak === "true") break;
+          if (isHeadingElement(candidate)) {
+            followingHeadings.push(candidate);
+          } else {
+            firstBody = candidate;
+            break;
           }
         }
 
-        if (shouldMoveHeadingToNextPage) {
-          scratch.removeChild(node);
-          flushScratch();
-          queue.unshift(node);
-          continue;
+        if (firstBody) {
+          const testClones = [...followingHeadings, firstBody].map(
+            (el) => el.cloneNode(true) as HTMLElement,
+          );
+          for (const clone of testClones) {
+            scratch.appendChild(clone);
+          }
+          const pairedFits = scratch.scrollHeight <= availH + 0.5;
+          for (const clone of testClones) {
+            scratch.removeChild(clone);
+          }
+
+          if (!pairedFits) {
+            scratch.removeChild(node);
+            flushScratch();
+            queue.unshift(node);
+            continue;
+          }
         }
       }
       continue;
@@ -347,8 +359,50 @@ export async function paginateDocument(options: {
     // Did not fit
     scratch.removeChild(node);
 
-    if (scratch.children.length > 0) {
-      // Current page already has content -> close current page and retry on next page
+    if (scratch.children.length > 0 && hasNonHeadingChild(scratch)) {
+      // Current page already has body content -> close current page and retry on next page
+      flushScratch();
+      queue.unshift(node);
+      continue;
+    }
+
+    if (scratch.children.length > 0 && !hasNonHeadingChild(scratch)) {
+      // Current page holds only heading(s): split oversized body inside remaining space
+      const remainingH = Math.floor(availH - scratch.scrollHeight - 8);
+      if (remainingH >= 120) {
+        const probe = document.createElement("div");
+        probe.className = "md2pic-content";
+        probe.style.width = `${contentWidth}px`;
+        stage.appendChild(probe);
+
+        try {
+          const { chunks, scaledOverflow } = splitOversizedElement(
+            node,
+            probe,
+            remainingH,
+            contentWidth,
+          );
+
+          if (chunks.length > 0) {
+            const firstChunk = chunks[0]!;
+            scratch.appendChild(firstChunk);
+            const combinedFits = scratch.scrollHeight <= availH + 0.5;
+            if (combinedFits) {
+              chunks.shift();
+              flushScratch(scaledOverflow);
+              if (chunks.length > 0) {
+                queue.unshift(...chunks);
+              }
+              continue;
+            }
+            scratch.removeChild(firstChunk);
+          }
+        } finally {
+          probe.remove();
+        }
+      }
+
+      // Fallback: flush heading(s) and retry node on a clean page
       flushScratch();
       queue.unshift(node);
       continue;
