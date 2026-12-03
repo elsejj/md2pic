@@ -1,1 +1,3 @@
 @import "../styles/globals.css";
+@import "katex/dist/katex.min.css";
+@import "./styles/themes.css";
