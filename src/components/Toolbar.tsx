@@ -1,6 +1,8 @@
-import React, { useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Archive,
+  Check,
+  ClipboardPaste,
   Download,
   FileDown,
   FileUp,
@@ -29,6 +31,8 @@ import type {
   ThemeId,
 } from "@/types/config";
 
+type PasteStatus = "idle" | "success" | "empty" | "error";
+
 interface ToolbarProps {
   config: AppConfig;
   pageCount: number;
@@ -51,6 +55,17 @@ export function Toolbar({
   onExportAll,
 }: ToolbarProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [pasteStatus, setPasteStatus] = useState<PasteStatus>("idle");
+  const [isPasting, setIsPasting] = useState(false);
+  const pasteTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (pasteTimerRef.current !== null) {
+        window.clearTimeout(pasteTimerRef.current);
+      }
+    };
+  }, []);
 
   const currentTheme = getThemeMeta(config.themeId);
   const effectiveAccent = config.typography.accentColor || currentTheme.defaultAccent;
@@ -115,6 +130,39 @@ export function Toolbar({
     e.target.value = "";
   };
 
+  const flashPasteStatus = (status: PasteStatus) => {
+    if (pasteTimerRef.current !== null) {
+      window.clearTimeout(pasteTimerRef.current);
+    }
+    setPasteStatus(status);
+    pasteTimerRef.current = window.setTimeout(() => {
+      setPasteStatus("idle");
+      pasteTimerRef.current = null;
+    }, 1800);
+  };
+
+  const handlePasteReplace = async () => {
+    if (isPasting) return;
+    if (!navigator.clipboard?.readText) {
+      flashPasteStatus("error");
+      return;
+    }
+    setIsPasting(true);
+    try {
+      const text = await navigator.clipboard.readText();
+      if (!text) {
+        flashPasteStatus("empty");
+        return;
+      }
+      onImportMarkdown(text);
+      flashPasteStatus("success");
+    } catch {
+      flashPasteStatus("error");
+    } finally {
+      setIsPasting(false);
+    }
+  };
+
   const isExporting = exportProgress !== null;
 
   return (
@@ -163,6 +211,30 @@ export function Toolbar({
           >
             <RotateCcw className="h-3 w-3" />
             重置
+          </Button>
+          <Button
+            variant="ghost"
+            size="xs"
+            disabled={isPasting}
+            onClick={handlePasteReplace}
+            title={
+              pasteStatus === "error"
+                ? "无法读取剪贴板，请确认已授予浏览器剪贴板读取权限"
+                : "读取剪贴板内容并替换当前文本"
+            }
+          >
+            {pasteStatus === "success" ? (
+              <Check className="h-3 w-3 text-emerald-600" />
+            ) : (
+              <ClipboardPaste className="h-3 w-3" />
+            )}
+            {pasteStatus === "success"
+              ? "已替换"
+              : pasteStatus === "empty"
+                ? "剪贴板为空"
+                : pasteStatus === "error"
+                  ? "读取失败"
+                  : "粘贴替换"}
           </Button>
         </div>
 
