@@ -9,6 +9,7 @@ interface PreviewPaneProps {
   title: string;
   config: AppConfig;
   corsIssues: string[];
+  localImageIssues?: string[];
   isPaginating: boolean;
   error: string | null;
   stageRef: React.RefObject<HTMLDivElement | null>;
@@ -20,6 +21,7 @@ export function PreviewPane({
   title,
   config,
   corsIssues,
+  localImageIssues = [],
   isPaginating,
   error,
   stageRef,
@@ -129,6 +131,23 @@ export function PreviewPane({
               检测到 {corsIssues.length} 张外链图片未开启 CORS 跨域许可：
             </span>
             预览可见但浏览器安全策略可能阻止图片内嵌进导出文件。建议在左侧编辑器直接粘贴或拖入本地图片。
+          </div>
+        </div>
+      )}
+
+      {/* Local Image Warning Banner */}
+      {localImageIssues.length > 0 && (
+        <div className="flex items-start gap-2 border-b border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
+          <div>
+            <span className="font-medium">
+              有 {localImageIssues.length} 张本地图片未能读取：
+            </span>
+            <span className="font-mono text-[11px]">
+              {localImageIssues.slice(0, 3).join("、")}
+              {localImageIssues.length > 3 ? ` 等 ${localImageIssues.length} 项` : ""}
+            </span>
+            。请确认已开启扩展「允许访问文件网址」权限，或通过上方「打开目录 / 输入本地文件路径」加载文档以解析相对路径图片。
           </div>
         </div>
       )}

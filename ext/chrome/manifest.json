@@ -1,0 +1,36 @@
+{
+  "manifest_version": 3,
+  "name": "md2pic — Markdown 分页转图片",
+  "version": "0.1.0",
+  "description": "将本地或网页中的 Markdown 智能分页并导出为高清图片，支持直接读取本地 .md 文件与本地图片。",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "action": {
+    "default_title": "在 md2pic 中打开",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    }
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "permissions": ["tabs", "contextMenus", "storage"],
+  "host_permissions": ["file:///*"],
+  "content_scripts": [
+    {
+      "matches": [
+        "file:///*.md",
+        "file:///*.markdown",
+        "file:///*.MD",
+        "file:///*.MARKDOWN"
+      ],
+      "js": ["content-local-md.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

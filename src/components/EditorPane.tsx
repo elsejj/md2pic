@@ -19,10 +19,12 @@ import {
   Sigma,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import type { FsFileHandle } from "@/lib/localFiles";
 
 interface EditorPaneProps {
   value: string;
   onChange: (next: string) => void;
+  onImportMarkdownFile?: (file: File, handle?: FsFileHandle) => void;
 }
 
 const EDITOR_THEME = EditorView.theme({
@@ -60,13 +62,15 @@ const EDITOR_THEME = EditorView.theme({
   },
 });
 
-export function EditorPane({ value, onChange }: EditorPaneProps) {
+export function EditorPane({ value, onChange, onImportMarkdownFile }: EditorPaneProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
   const onChangeRef = useRef(onChange);
+  const onImportMarkdownFileRef = useRef(onImportMarkdownFile);
   const imageInputRef = useRef<HTMLInputElement | null>(null);
 
   onChangeRef.current = onChange;
+  onImportMarkdownFileRef.current = onImportMarkdownFile;
 
   const insertSnippet = useCallback((snippet: string) => {
     const view = viewRef.current;
@@ -142,12 +146,43 @@ export function EditorPane({ value, onChange }: EditorPaneProps) {
           drop: (event) => {
             const files = event.dataTransfer?.files;
             if (!files || files.length === 0) return false;
-            const hasImage = Array.from(files).some((f) =>
-              f.type.startsWith("image/"),
-            );
+            const fileList = Array.from(files);
+            const hasImage = fileList.some((f) => f.type.startsWith("image/"));
             if (hasImage) {
               event.preventDefault();
               handleImageFiles(files);
+              return true;
+            }
+            const mdFile = fileList.find((f) => /\.(md|markdown|txt)$/i.test(f.name));
+            if (mdFile && onImportMarkdownFileRef.current) {
+              event.preventDefault();
+              const items = event.dataTransfer?.items;
+              const matchedItem = items
+                ? Array.from(items).find((item) => item.kind === "file")
+                : undefined;
+              const getHandle = (
+                matchedItem as
+                  | (DataTransferItem & {
+                      getAsFileSystemHandle?: () => Promise<FsFileHandle | null>;
+                    })
+                  | undefined
+              )?.getAsFileSystemHandle;
+
+              if (typeof getHandle === "function") {
+                void getHandle
+                  .call(matchedItem)
+                  .then((handle) => {
+                    onImportMarkdownFileRef.current?.(
+                      mdFile,
+                      handle?.kind === "file" ? handle : undefined,
+                    );
+                  })
+                  .catch(() => {
+                    onImportMarkdownFileRef.current?.(mdFile);
+                  });
+              } else {
+                onImportMarkdownFileRef.current(mdFile);
+              }
               return true;
             }
             return false;

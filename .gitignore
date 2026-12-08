@@ -4,6 +4,7 @@ node_modules
 # output
 out
 dist
+ext/chrome/app
 *.tgz
 
 # code coverage

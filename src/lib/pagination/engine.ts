@@ -1,5 +1,9 @@
 import { getFontCssFamily } from "@/constants/presets";
 import { getThemeMeta } from "@/constants/themes";
+import {
+  resolveLocalImagesInContainer,
+  type LocalFileSource,
+} from "@/lib/localFiles";
 import { renderMermaidDiagrams } from "@/lib/markdown/mermaid";
 import { formatCurrentDate, resolveTemplate } from "@/lib/markdown/metadata";
 import { splitOversizedElement } from "@/lib/pagination/splitters";
@@ -8,6 +12,7 @@ import type { AppConfig, PaginatedPage } from "@/types/config";
 export interface PaginationResult {
   pages: PaginatedPage[];
   corsIssues: string[];
+  localImageIssues: string[];
 }
 
 const HEADING_TAGS = new Set(["H1", "H2", "H3", "H4", "H5", "H6"]);
@@ -217,8 +222,9 @@ export async function paginateDocument(options: {
   config: AppConfig;
   title: string;
   stage: HTMLElement;
+  localSource?: LocalFileSource | null;
 }): Promise<PaginationResult> {
-  const { html, config, title, stage } = options;
+  const { html, config, title, stage, localSource } = options;
 
   applyStageStyles(stage, config);
 
@@ -238,6 +244,10 @@ export async function paginateDocument(options: {
   const themeMeta = getThemeMeta(config.themeId);
   const effectiveAccent = config.typography.accentColor || themeMeta.defaultAccent;
   await renderMermaidDiagrams(sourceWrap, config.themeId, effectiveAccent);
+  const localImageIssues = await resolveLocalImagesInContainer(
+    sourceWrap,
+    localSource ?? null,
+  );
   const corsIssues = await waitForAssetsReady(sourceWrap);
 
   // Collect rendered top-level elements before clearing stage for chrome measurement
@@ -260,6 +270,7 @@ export async function paginateDocument(options: {
         },
       ],
       corsIssues,
+      localImageIssues,
     };
   }
 
@@ -440,5 +451,5 @@ export async function paginateDocument(options: {
   }
 
   stage.innerHTML = "";
-  return { pages, corsIssues };
+  return { pages, corsIssues, localImageIssues };
 }
